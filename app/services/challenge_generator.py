@@ -104,15 +104,6 @@ def generate_challenge(
     if difficulty not in {"beginner", "intermediate", "advanced"}:
         raise ValueError("Unsupported difficulty")
 
-    client = genai.Client(api_key=settings.gemini_api_key)
-
-    topic_instruction = (
-        f"Focus on this topic: {topic_hint}."
-        if topic_hint
-        else "Choose a useful everyday-life topic."
-    )
-
-    
     prompt = f"""
 Create one language-learning challenge for an English-speaking learner.
 
@@ -138,14 +129,20 @@ Strict requirements:
 
 
     try:
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=ChallengeDraft,
+        with genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=5000, retry_options=types.HttpRetryOptions(attempts=1)
             ),
-        )
+        ) as client:
+            response = client.models.generate_content(
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=ChallengeDraft,
+                ),
+            )
 
         if not response.text:
             raise ChallengeGenerationError(
@@ -163,7 +160,6 @@ Strict requirements:
     except ChallengeGenerationError:
         raise
     except Exception as exc:
-        # Log the underlying exception on the server in a later hardening step.
         raise ChallengeGenerationError(
             "Could not generate a valid challenge"
         ) from exc

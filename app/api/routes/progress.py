@@ -1,9 +1,8 @@
 
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
@@ -14,6 +13,7 @@ from app.models.entities import (
     User,
     UserChallengeProgress,
 )
+from app.services.daily_scheduler import current_challenge_date
 
 router = APIRouter(
     prefix="/api/progress",
@@ -23,6 +23,7 @@ router = APIRouter(
 
 @router.get("/today")
 def get_today_progress(
+    request: Request,
     user_id: UUID = Query(
         ...,
         description="Temporary development user ID; authentication will replace this.",
@@ -44,7 +45,7 @@ def get_today_progress(
             detail="User not found. Create a development user first.",
         )
 
-    today = datetime.now(ZoneInfo(settings.timezone)).date()
+    today = getattr(request.state, "challenge_date", None) or current_challenge_date()
     yesterday = today - timedelta(days=1)
 
     challenge = db.scalar(
