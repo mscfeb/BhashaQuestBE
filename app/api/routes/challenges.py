@@ -1,14 +1,11 @@
 
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.db.session import get_db
 from app.models.entities import Challenge, ChallengeWord, WordTranslation
+from app.services.daily_scheduler import current_challenge_date
 
 router = APIRouter(
     prefix="/api/challenges",
@@ -20,6 +17,7 @@ SUPPORTED_LANGUAGES = {"en", "hi", "kn", "te", "mr"}
 
 @router.get("/today")
 def get_today_challenge(
+    request: Request,
     language_code: str = Query(default="en", alias="language"),
     db: Session = Depends(get_db),
 ):
@@ -30,9 +28,7 @@ def get_today_challenge(
             detail="Unsupported language. Use en, hi, kn, te, or mr.",
         )
 
-    # Always calculate today's date using the configured timezone.
-    timezone = ZoneInfo(settings.timezone)
-    today = datetime.now(timezone).date()
+    today = getattr(request.state, "challenge_date", None) or current_challenge_date()
 
     # Only return a challenge that has been published for today.
     challenge = db.scalar(
